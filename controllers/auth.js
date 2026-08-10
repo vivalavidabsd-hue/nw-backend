@@ -8,6 +8,7 @@ const jwt = require('jsonwebtoken');
 require('dotenv').config();
 const cookie = require('cookie');
 const mailSender = require('../utils/mailSender');
+const ApprovedInstructorEmail = require('../models/ApprovedInstructorEmail');
 const otpTemplate = require('../mail/templates/emailVerificationTemplate');
 const { passwordUpdated } = require("../mail/templates/passwordUpdate");
 
@@ -82,6 +83,17 @@ exports.signup = async (req, res) => {
                 success: false,
                 message: 'All fields are required..!'
             });
+        }
+
+        // check if instructor email is approved
+        if (accountType === "Instructor") {
+            const isApproved = await ApprovedInstructorEmail.findOne({ email: email.toLowerCase().trim() });
+            if (!isApproved) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'You are not authorized to register as an instructor. Please contact the administration for approval.'
+                });
+            }
         }
 
         // check both pass matches or not

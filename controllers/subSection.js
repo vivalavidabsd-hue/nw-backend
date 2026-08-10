@@ -10,24 +10,28 @@ exports.createSubSection = async (req, res) => {
         // extract data
         const { title, description, sectionId } = req.body;
 
-        // extract video file
-        const videoFile = req.files.video
-        // console.log('videoFile ', videoFile)
+        // extract video file (optional)
+        const videoFile = req.files && req.files.video ? req.files.video : null
 
         // validation
-        if (!title || !description || !videoFile || !sectionId) {
+        if (!title || !description || !sectionId) {
             return res.status(400).json({
                 success: false,
                 message: 'All fields are required'
             })
         }
 
-        // upload video to cloudinary
-        const videoFileDetails = await uploadImageToCloudinary(videoFile, process.env.FOLDER_NAME);
+        let subSectionData = { title, description }
+
+        // upload video to cloudinary if provided
+        if (videoFile) {
+            const videoFileDetails = await uploadImageToCloudinary(videoFile, process.env.FOLDER_NAME);
+            subSectionData.timeDuration = videoFileDetails.duration
+            subSectionData.videoUrl = videoFileDetails.secure_url
+        }
 
         // create entry in DB
-        const SubSectionDetails = await SubSection.create(
-            { title, timeDuration: videoFileDetails.duration, description, videoUrl: videoFileDetails.secure_url })
+        const SubSectionDetails = await SubSection.create(subSectionData)
 
         // link subsection id to section
         // Update the corresponding section with the newly created sub-section

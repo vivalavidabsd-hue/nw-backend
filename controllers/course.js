@@ -14,7 +14,7 @@ const { convertSecondsToDuration } = require("../utils/secToDuration")
 exports.createCourse = async (req, res) => {
     try {
         // extract data
-        let { courseName, courseDescription, whatYouWillLearn, price, category, instructions: _instructions, status, tag: _tag } = req.body;
+        let { courseName, courseDescription, whatYouWillLearn, price, category, instructions: _instructions, status, tag: _tag, courseType } = req.body;
 
         // Convert the tag and instructions from stringified Array to Array
         const tag = JSON.parse(_tag)
@@ -60,7 +60,7 @@ exports.createCourse = async (req, res) => {
         // create new course - entry in DB
         const newCourse = await Course.create({
             courseName, courseDescription, instructor: instructorId, whatYouWillLearn, price, category: categoryDetails._id,
-            tag, status, instructions, thumbnail: thumbnailDetails.secure_url, createdAt: Date.now(),
+            tag, status, instructions, thumbnail: thumbnailDetails.secure_url, courseType: courseType || 'online', createdAt: Date.now(),
         });
 
         // add course id to instructor courses list, this is bcoz - it will show all created courses by instructor 

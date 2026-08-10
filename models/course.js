@@ -51,6 +51,11 @@ const courseSchema = new mongoose.Schema({
     instructions: {
         type: [String]
     },
+    courseType: {
+        type: String,
+        enum: ['online', 'offline', 'hybrid'],
+        default: 'online'
+    },
     status: {
         type: String,
         enum: ['Draft', 'Published']

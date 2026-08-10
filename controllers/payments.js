@@ -8,6 +8,7 @@ require('dotenv').config();
 const User = require('../models/user');
 const Course = require('../models/course');
 const CourseProgress = require("../models/courseProgress")
+const Enrollment = require('../models/Enrollment');
 
 
 const { default: mongoose } = require('mongoose')
@@ -48,6 +49,25 @@ exports.capturePayment = async (req, res) => {
             totalAmount += course.price;
         }
         catch (error) {
+            console.log(error);
+            return res.status(500).json({ success: false, message: error.message });
+        }
+    }
+
+    // Check offline course purchase restrictions
+    for (const course_id of coursesId) {
+        try {
+            const course = await Course.findById(course_id);
+            if (course && course.courseType === 'offline') {
+                const enrollment = await Enrollment.findOne({ student: userId });
+                if (!enrollment || !enrollment.enrolledBy) {
+                    return res.status(403).json({
+                        success: false,
+                        message: "This course is offline only. You must be registered by an instructor to purchase this course."
+                    });
+                }
+            }
+        } catch (error) {
             console.log(error);
             return res.status(500).json({ success: false, message: error.message });
         }
