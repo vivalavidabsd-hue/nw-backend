@@ -178,6 +178,26 @@ const enrollStudents = async (courses, userId, res) => {
                 courseEnrollmentEmail(enrolledCourse.courseName, `${enrolledStudent.firstName}`)
             )
             // console.log("Email Sent Successfully", emailResponse);
+
+            // Award referral points on first purchase (atomic to prevent race conditions)
+            // Only award for paid courses (price > 0) — free courses should not trigger referral rewards
+            if (enrolledStudent.referredBy && !enrolledStudent.firstPurchaseDone && enrolledCourse.price > 0) {
+                // Atomic: only mark firstPurchaseDone if it's currently false
+                const marked = await User.findOneAndUpdate(
+                    { _id: enrolledStudent._id, firstPurchaseDone: false },
+                    { $set: { firstPurchaseDone: true } },
+                    { new: true }
+                );
+                if (marked) {
+                    const referrer = await User.findById(enrolledStudent.referredBy);
+                    if (referrer) {
+                        const courseType = enrolledCourse.courseType || 'online';
+                        const points = (courseType === 'online') ? 100 : 200;
+                        await User.findByIdAndUpdate(referrer._id, { $inc: { referralPoints: points } });
+                        console.log(`Referral: ${points} points awarded to ${referrer.firstName} for referring ${enrolledStudent.firstName}`);
+                    }
+                }
+            }
         }
         catch (error) {
             console.log(error);

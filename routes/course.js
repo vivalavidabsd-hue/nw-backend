@@ -85,6 +85,28 @@ router.post('/getFullCourseDetails', auth, getFullCourseDetails);
 // Get all Courses Under a Specific Instructor
 router.get("/getInstructorCourses", auth, isInstructor, getInstructorCourses)
 
+// Public: Get published courses for any instructor (for instructor profile page)
+router.get("/instructor-courses/:instructorId", async (req, res) => {
+    try {
+        const { instructorId } = req.params
+        const Course = require('../models/course')
+        const courses = await Course.find({
+            $or: [
+                { instructor: instructorId },
+                { instructors: instructorId }
+            ],
+            status: 'Published'
+        }).sort({ createdAt: -1 })
+            .populate({ path: 'instructor', select: 'firstName lastName email image' })
+            .populate({ path: 'instructors', select: 'firstName lastName email image' })
+
+        res.status(200).json({ success: true, data: courses })
+    } catch (error) {
+        console.error(error)
+        res.status(500).json({ success: false, message: "Failed to fetch instructor courses" })
+    }
+})
+
 
 // Edit Course routes
 router.post("/editCourse", auth, isInstructor, editCourse)

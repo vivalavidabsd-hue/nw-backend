@@ -75,7 +75,7 @@ exports.signup = async (req, res) => {
     try {
         // extract data 
         const { firstName, lastName, email, password, confirmPassword,
-            accountType, contactNumber, otp } = req.body;
+            accountType, contactNumber, otp, referralCode } = req.body;
 
         // validation
         if (!firstName || !lastName || !email || !password || !confirmPassword || !accountType || !otp) {
@@ -152,11 +152,31 @@ exports.signup = async (req, res) => {
         approved === "Instructor" ? (approved = false) : (approved = true);
 
         // create entry in DB
+        // Resolve referral code to referrer user ID
+        let referredByUserId = null;
+        if (referralCode && accountType === "Student") {
+            const referrer = await User.findOne({ referralCode: referralCode.trim().toUpperCase() });
+            if (referrer) {
+                // Block self-referral: referrer email must differ from new user email
+                const sameEmail = referrer.email.toLowerCase() === email.toLowerCase();
+                // Block fresh-account abuse: referrer account must be at least 24 hours old
+                const referrerAge = Date.now() - new Date(referrer.createdAt).getTime();
+                const isFreshAccount = referrerAge < 24 * 60 * 60 * 1000;
+                // Block instructor self-referral via student account: referrer must be a Student too
+                const isSelfReferrerStudent = referrer.accountType === "Student";
+
+                if (!sameEmail && !isFreshAccount && isSelfReferrerStudent) {
+                    referredByUserId = referrer._id;
+                }
+            }
+        }
+
         const userData = await User.create({
             firstName, lastName, email, password: hashedPassword, contactNumber,
             accountType: accountType, additionalDetails: profileDetails._id,
             approved: approved,
-            image: `https://api.dicebear.com/5.x/initials/svg?seed=${firstName} ${lastName}`
+            image: `https://api.dicebear.com/5.x/initials/svg?seed=${firstName} ${lastName}`,
+            referredBy: referredByUserId,
         });
 
         // return success message

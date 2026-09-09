@@ -15,7 +15,11 @@
     "nodemailer": "^6.9.5",
     "nodemon": "^3.0.1",
     "otp-generator": "^4.0.1",
-    "razorpay": "^2.9.2"
+    "peer": "^1.0.2",
+    "razorpay": "^2.9.2",
+    "socket.io": "^4.8.3",
+    "web-push": "^3.6.7",
+    "ws": "^8.21.3"
   },
   "name": "backend",
   "version": "1.0.0",

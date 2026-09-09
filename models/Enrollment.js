@@ -76,10 +76,14 @@ const enrollmentSchema = new mongoose.Schema({
     amount: { type: Number },
     paymentMethod: { type: String, default: "online" },
     status: { type: String, default: "active" },
+    removedAt: { type: Date },
+    refundAmount: { type: Number, default: 0 },
+    refundReason: { type: String, default: "" },
   }],
 
   // Meta
   enrolledBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });

@@ -25,9 +25,16 @@ const otpTemplate = (otp, name) => {
 				text-align: center;
 			}
 	
-			.logo {
-				max-width: 200px;
+			.logo-container {
 				margin-bottom: 20px;
+				text-align: center;
+			}
+
+			.logo {
+				max-width: 180px;
+				height: auto;
+				margin: 0 8px;
+				vertical-align: middle;
 			}
 	
 			.message {
@@ -68,16 +75,18 @@ const otpTemplate = (otp, name) => {
 	
 	<body>
 		<div class="container">
-			<a href=""><img class="logo"
-					src="https://i.ibb.co/7Xyj3PC/logo.png" alt="Northern Warriors Logo"></a>
+			<div class="logo-container">
+			<a href="https://www.northernwarriors.org"><img class="logo"
+					src="https://files.catbox.moe/fizt4t.png" alt="Northern Warriors Logo"></a>
+			<a href="https://www.northernwarriors.org"><img class="logo"
+					src="https://files.catbox.moe/zghrdb.png" alt="Northern Warriors Academy"></a>
+		</div>
 			<div class="message">OTP Verification Email</div>
 			<div class="body">
 				<p>Dear ${name}</p>
-				<p>Thank you for registering with Northern Warriors. To complete your registration, please use the following OTP
-					(One-Time Password) to verify your account:</p>
+				<p>Please use the following OTP (One-Time Password) to verify your identity:</p>
 				<h2 class="highlight">${otp}</h2>
-				<p>This OTP is valid for 3 minutes. If you did not request this verification, please disregard this email.
-				Once your account is verified, you will have access to our platform and its features.</p>
+				<p>This OTP is valid for 10 minutes. If you did not request this verification, please disregard this email.</p>
 			</div>
 			<div class="support">If you have any questions or need assistance, please feel free to reach out to us at <a
 					href="mailto:info@northernwarriors.com">info@northernwarriors.com</a>. We are here to help!</div>

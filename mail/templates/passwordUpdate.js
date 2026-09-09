@@ -24,9 +24,16 @@ exports.passwordUpdated = (email, name) => {
                 text-align: center;
             }
     
-            .logo {
-                max-width: 200px;
+            .logo-container {
                 margin-bottom: 20px;
+                text-align: center;
+            }
+
+            .logo {
+                max-width: 180px;
+                height: auto;
+                margin: 0 8px;
+                vertical-align: middle;
             }
     
             .message {
@@ -55,8 +62,12 @@ exports.passwordUpdated = (email, name) => {
     
     <body>
         <div class="container">
-            <a href="#"><img class="logo"
-                    src="https://i.ibb.co/7Xyj3PC/logo.png" alt="Northern Warriors Logo"></a>
+            <div class="logo-container">
+                <a href="https://www.northernwarriors.org"><img class="logo"
+                    src="https://files.catbox.moe/fizt4t.png" alt="Northern Warriors Logo"></a>
+                <a href="https://www.northernwarriors.org"><img class="logo"
+                    src="https://files.catbox.moe/zghrdb.png" alt="Northern Warriors Academy"></a>
+            </div>
             <div class="message">Password Update Confirmation</div>
             <div class="body">
                 <p>Hey ${name},</p>

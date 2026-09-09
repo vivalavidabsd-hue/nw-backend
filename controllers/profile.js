@@ -13,7 +13,17 @@ const { convertSecondsToDuration } = require('../utils/secToDuration')
 exports.updateProfile = async (req, res) => {
     try {
         // extract data
-        const { gender = '', dateOfBirth = "", about = "", contactNumber = '', firstName, lastName } = req.body;
+        const { 
+            gender = '', 
+            dateOfBirth = "", 
+            about = "", 
+            contactNumber = '', 
+            firstName, 
+            lastName,
+            academicAchievements = '',
+            education = '',
+            instructorType = 'online'
+        } = req.body;
 
         // extract userId
         const userId = req.user.id;
@@ -35,6 +45,21 @@ exports.updateProfile = async (req, res) => {
         profileDetails.dateOfBirth = dateOfBirth;
         profileDetails.about = about;
         profileDetails.contactNumber = contactNumber;
+        profileDetails.academicAchievements = academicAchievements;
+        profileDetails.education = education;
+        profileDetails.instructorType = instructorType;
+        
+        // Update profile completeness - handle numbers for contactNumber
+        const requiredFields = [
+            gender, 
+            dateOfBirth, 
+            about, 
+            contactNumber?.toString?.() || '', 
+            firstName, 
+            lastName
+        ];
+        const isComplete = requiredFields.every(field => field && field.trim() !== '');
+        profileDetails.isProfileComplete = isComplete;
 
         // save data to DB
         await profileDetails.save();
@@ -272,27 +297,75 @@ exports.getEnrolledCourses = async (req, res) => {
 exports.instructorDashboard = async (req, res) => {
     try {
         const courseDetails = await Course.find({ instructor: req.user.id })
+        const Enrollment = require('../models/Enrollment')
+        const courseIds = courseDetails.map(c => c._id)
 
-        const courseData = courseDetails.map((course) => {
+        const courseData = await Promise.all(courseDetails.map(async (course) => {
             const totalStudentsEnrolled = course.studentsEnrolled.length
-            const totalAmountGenerated = totalStudentsEnrolled * course.price
 
-            // Create a new object with the additional fields
-            const courseDataWithStats = {
+            // Calculate actual revenue from enrollment records (custom prices paid)
+            let totalAmountGenerated = 0
+            const enrollments = await Enrollment.find({
+                'enrolledCourses.courseId': course._id
+            }).lean()
+
+            for (const enrollment of enrollments) {
+                const courseEntry = enrollment.enrolledCourses.find(
+                    c => c.courseId.toString() === course._id.toString()
+                )
+                if (courseEntry && courseEntry.amount) {
+                    totalAmountGenerated += courseEntry.amount
+                }
+            }
+
+            // Fallback: if no enrollment amounts found, use course price
+            if (totalAmountGenerated === 0 && totalStudentsEnrolled > 0) {
+                totalAmountGenerated = totalStudentsEnrolled * course.price
+            }
+
+            return {
                 _id: course._id,
                 courseName: course.courseName,
                 courseDescription: course.courseDescription,
-                // Include other course properties as needed
+                courseType: course.courseType,
+                status: course.status,
                 totalStudentsEnrolled,
                 totalAmountGenerated,
             }
+        }))
 
-            return courseDataWithStats
-        })
+        // Count recent enrollments (last 30 days)
+        const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+        const allEnrollments = await Enrollment.find({
+            'enrolledCourses.courseId': { $in: courseIds }
+        }).lean()
+
+        let recentEnrollments = 0
+        for (const enrollment of allEnrollments) {
+            for (const ec of enrollment.enrolledCourses) {
+                if (courseIds.some(id => id.toString() === ec.courseId?.toString())) {
+                    if (ec.enrolledAt && new Date(ec.enrolledAt) > thirtyDaysAgo) {
+                        recentEnrollments++
+                    }
+                }
+            }
+        }
+
+        // Find top earning course
+        let topCourse = null
+        let topRevenue = 0
+        for (const course of courseData) {
+            if (course.totalAmountGenerated > topRevenue) {
+                topRevenue = course.totalAmountGenerated
+                topCourse = course.courseName
+            }
+        }
 
         res.status(200).json(
             {
                 courses: courseData,
+                recentEnrollments,
+                topCourse,
                 message: 'Instructor Dashboard Data fetched successfully'
             },
 
@@ -341,6 +414,37 @@ exports.getAllStudents = async (req, res) => {
 
 
 
+// ================ Check Profile Completeness ================
+exports.checkProfileComplete = async (req, res) => {
+    try {
+        const userId = req.user.id;
+        const userDetails = await User.findById(userId).populate('additionalDetails').exec();
+        
+        if (!userDetails) {
+            return res.status(404).json({
+                success: false,
+                message: 'User not found'
+            });
+        }
+        
+        const isProfileComplete = userDetails.additionalDetails?.isProfileComplete || false;
+        
+        res.status(200).json({
+            success: true,
+            isProfileComplete,
+            message: isProfileComplete ? 'Profile is complete' : 'Profile is incomplete'
+        });
+    } catch (error) {
+        console.log('Error while checking profile completeness');
+        console.log(error);
+        res.status(500).json({
+            success: false,
+            error: error.message,
+            message: 'Error while checking profile completeness'
+        });
+    }
+};
+
 // ================ get All Instructors ================
 exports.getAllInstructors = async (req, res) => {
     try {
@@ -350,7 +454,6 @@ exports.getAllInstructors = async (req, res) => {
             .populate('additionalDetails')
             .populate('courses')
             .sort({ createdAt: -1 });
-
 
         const instructorsCount = await User.countDocuments({
             accountType: 'Instructor'
@@ -371,4 +474,4 @@ exports.getAllInstructors = async (req, res) => {
             error: error.message
         })
     }
-}
+};

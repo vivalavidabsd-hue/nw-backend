@@ -14,8 +14,28 @@ const profileSchema = new mongoose.Schema({
     contactNumber: {
         type: Number,
         trim: true
+    },
+    // New: Instructor-specific fields
+    academicAchievements: {
+        type: String,
+        trim: true,
+        default: ''
+    },
+    education: {
+        type: String,
+        trim: true,
+        default: ''
+    },
+    instructorType: {
+        type: String,
+        enum: ['online', 'offline', 'hybrid'],
+        default: 'online'
+    },
+    // New: Profile completeness flag
+    isProfileComplete: {
+        type: Boolean,
+        default: false
     }
-
 });
 
 

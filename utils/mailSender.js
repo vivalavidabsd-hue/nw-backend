@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const fs = require('fs');
 
 const mailSender = async (email, title, body) => {
     try {
@@ -17,11 +18,12 @@ const mailSender = async (email, title, body) => {
             html: body
         });
 
-        // console.log('Info of sent mail - ', info);
         return info;
     }
     catch (error) {
         console.log('Error while sending mail (mailSender) - ', email);
+        console.log('Mail error details:', error.message);
+        fs.appendFileSync('/tmp/mail_errors.log', `${new Date().toISOString()} - ${email} - ${error.message}\n`);
     }
 }
 

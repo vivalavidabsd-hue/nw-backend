@@ -7,42 +7,73 @@ const CourseProgress = require('../models/courseProgress')
 
 const { uploadImageToCloudinary, deleteResourceFromCloudinary } = require('../utils/imageUploader');
 const { convertSecondsToDuration } = require("../utils/secToDuration")
-
+const { generateCourseThumbnail } = require('../utils/generateThumbnail');
 
 
 // ================ create new course ================
 exports.createCourse = async (req, res) => {
     try {
         // extract data
-        let { courseName, courseDescription, whatYouWillLearn, price, category, instructions: _instructions, status, tag: _tag, courseType } = req.body;
+        let { courseName, courseDescription, whatYouWillLearn, price, category, instructions: _instructions, status, tag: _tag, courseType, deliveryType, liveSchedule: _liveSchedule, duration, liveStreamType, installmentConfig: _installmentConfig, instructorIds: _instructorIds } = req.body;
 
         // Convert the tag and instructions from stringified Array to Array
         const tag = JSON.parse(_tag)
         const instructions = JSON.parse(_instructions)
 
-        // console.log("tag = ", tag)
-        // console.log("instructions = ", instructions)
+        // Parse live schedule if provided
+        let liveSchedule = { days: [], startTime: '', endTime: '', timezone: 'Asia/Kolkata' }
+        if (_liveSchedule) {
+            liveSchedule = JSON.parse(_liveSchedule)
+        }
 
+        // Parse installment config if provided
+        let installmentConfig = { enabled: false, duration: 0, monthlyAmount: 0 }
+        if (_installmentConfig) {
+            installmentConfig = JSON.parse(_installmentConfig)
+        }
+
+        // check current user is instructor or not , bcoz only instructor can create
+        // we have insert user id in req.user , (payload , while auth )
+        const instructorId = req.user.id;
+        
         // get thumbnail of course
         const thumbnail = req.files?.thumbnailImage;
 
+        // upload thumbnail to cloudinary if provided
+        let thumbnailUrl = '';
+        if (thumbnail) {
+            const thumbnailDetails = await uploadImageToCloudinary(thumbnail, process.env.FOLDER_NAME);
+            thumbnailUrl = thumbnailDetails.secure_url;
+        } else {
+            // Generate auto-thumbnail if no thumbnail provided
+            try {
+                const instructor = await User.findById(instructorId);
+                thumbnailUrl = await generateCourseThumbnail({
+                    courseName,
+                    whatYouWillLearn,
+                    instructor: {
+                        firstName: instructor?.firstName,
+                        lastName: instructor?.lastName
+                    },
+                    courseType: courseType || 'online'
+                });
+            } catch (err) {
+                console.error('Auto-thumbnail generation failed:', err);
+            }
+        }
+
         // validation
         if (!courseName || !courseDescription || !whatYouWillLearn || !price
-            || !category || !thumbnail || !instructions.length || !tag.length) {
+            || !category) {
             return res.status(400).json({
                 success: false,
-                message: 'All Fileds are required'
+                message: 'All required fields must be filled'
             });
         }
 
         if (!status || status === undefined) {
             status = "Draft";
         }
-
-        // check current user is instructor or not , bcoz only instructor can create 
-        // we have insert user id in req.user , (payload , while auth ) 
-        const instructorId = req.user.id;
-
 
         // check given category is valid or not
         const categoryDetails = await Category.findById(category);
@@ -53,17 +84,19 @@ exports.createCourse = async (req, res) => {
             })
         }
 
-
-        // upload thumbnail to cloudinary
-        const thumbnailDetails = await uploadImageToCloudinary(thumbnail, process.env.FOLDER_NAME);
-
         // create new course - entry in DB
         const newCourse = await Course.create({
             courseName, courseDescription, instructor: instructorId, whatYouWillLearn, price, category: categoryDetails._id,
-            tag, status, instructions, thumbnail: thumbnailDetails.secure_url, courseType: courseType || 'online', createdAt: Date.now(),
+            tag, status, instructions, thumbnail: thumbnailUrl, courseType: courseType || 'online',
+            deliveryType: deliveryType || 'recorded', liveSchedule,
+            duration: duration || 0,
+            liveStreamType: liveStreamType || 'meeting',
+            installmentConfig,
+            instructors: _instructorIds ? JSON.parse(_instructorIds) : [instructorId],
+            createdAt: Date.now(),
         });
 
-        // add course id to instructor courses list, this is bcoz - it will show all created courses by instructor 
+        // add course id to instructor courses list, this is bcoz - it will show all created courses by instructor
         await User.findByIdAndUpdate(instructorId,
             {
                 $push: {
@@ -74,13 +107,14 @@ exports.createCourse = async (req, res) => {
         );
 
 
+
         // Add the new course to the Categories
         await Category.findByIdAndUpdate(
             { _id: category },
             {
                 $push: {
                     courses: newCourse._id,
-                },
+                }
             },
             { new: true }
         );
@@ -104,17 +138,20 @@ exports.createCourse = async (req, res) => {
     }
 }
 
-
 // ================ show all courses ================
 exports.getAllCourses = async (req, res) => {
     try {
         const allCourses = await Course.find({},
             {
                 courseName: true, courseDescription: true, price: true, thumbnail: true, instructor: true,
-                ratingAndReviews: true, studentsEnrolled: true
+                instructors: true, ratingAndReviews: true, studentsEnrolled: true, deliveryType: true, liveSchedule: true, courseType: true
             })
             .populate({
                 path: 'instructor',
+                select: 'firstName lastName email image'
+            })
+            .populate({
+                path: 'instructors',
                 select: 'firstName lastName email image'
             })
             .exec();
@@ -133,10 +170,9 @@ exports.getAllCourses = async (req, res) => {
             success: false,
             error: error.message,
             message: 'Error while fetching data of all courses'
-        })
+        });
     }
 }
-
 
 
 // ================ Get Course Details ================
@@ -155,9 +191,15 @@ exports.getCourseDetails = async (req, res) => {
                     path: "additionalDetails",
                 },
             })
+            .populate({
+                path: "instructors",
+                select: "firstName lastName email image additionalDetails",
+                populate: {
+                    path: "additionalDetails",
+                },
+            })
             .populate("category")
             .populate("ratingAndReviews")
-
             .populate({
                 path: "courseContent",
                 populate: {
@@ -233,6 +275,13 @@ exports.getFullCourseDetails = async (req, res) => {
                     path: "additionalDetails",
                 },
             })
+            .populate({
+                path: "instructors",
+                select: "firstName lastName email image additionalDetails",
+                populate: {
+                    path: "additionalDetails",
+                },
+            })
             .populate("category")
             .populate("ratingAndReviews")
             .populate({
@@ -292,7 +341,6 @@ exports.getFullCourseDetails = async (req, res) => {
 }
 
 
-
 // ================ Edit Course Details ================
 exports.editCourse = async (req, res) => {
     try {
@@ -319,6 +367,10 @@ exports.editCourse = async (req, res) => {
         for (const key in updates) {
             if (updates.hasOwnProperty(key)) {
                 if (key === "tag" || key === "instructions") {
+                    course[key] = JSON.parse(updates[key])
+                } else if (key === "liveSchedule") {
+                    course[key] = JSON.parse(updates[key])
+                } else if (key === "installmentConfig") {
                     course[key] = JSON.parse(updates[key])
                 } else {
                     course[key] = updates[key]
@@ -368,15 +420,27 @@ exports.editCourse = async (req, res) => {
 }
 
 
-
 // ================ Get a list of Course for a given Instructor ================
 exports.getInstructorCourses = async (req, res) => {
     try {
         // Get the instructor ID from the authenticated user or request body
         const instructorId = req.user.id
 
-        // Find all courses belonging to the instructor
-        const instructorCourses = await Course.find({ instructor: instructorId, }).sort({ createdAt: -1 })
+        // Find all courses belonging to the instructor (either as primary or additional instructor)
+        const instructorCourses = await Course.find({ 
+            $or: [
+                { instructor: instructorId },
+                { instructors: instructorId }
+            ]
+        }).sort({ createdAt: -1 })
+            .populate({
+                path: 'instructor',
+                select: 'firstName lastName email image'
+            })
+            .populate({
+                path: 'instructors',
+                select: 'firstName lastName email image'
+            })
 
 
         // Return the instructor's courses
@@ -395,7 +459,6 @@ exports.getInstructorCourses = async (req, res) => {
         })
     }
 }
-
 
 
 // ================ Delete the Course ================
@@ -450,14 +513,10 @@ exports.deleteCourse = async (req, res) => {
 
     } catch (error) {
         console.error(error)
-        return res.status(500).json({
+        res.status(500).json({
             success: false,
             message: "Error while Deleting course",
             error: error.message,
         })
     }
 }
-
-
-
-

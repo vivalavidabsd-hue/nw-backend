@@ -10,7 +10,8 @@ const {
     getUserDetails,
     getEnrolledCourses,
     deleteAccount,
-    instructorDashboard
+    instructorDashboard,
+    checkProfileComplete
 } = require('../controllers/profile');
 
 
@@ -33,6 +34,7 @@ router.put('/updateUserProfileImage', auth, updateUserProfileImage);
 // instructor Dashboard Details
 router.get('/instructorDashboard', auth, isInstructor, instructorDashboard);
 
-
+// Check Profile Completeness
+router.get('/checkProfileComplete', auth, checkProfileComplete);
 
 module.exports = router;
