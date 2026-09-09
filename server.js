@@ -57,84 +57,53 @@ const server = http.createServer(app);
 
 // --- NW NVR WebSocket Proxy ---
 const NVR_STREAMER = process.env.NVR_STREAMER_URL || 'ws://127.0.0.1:8090/ws';
-const wss = new WebSocket.Server({ noServer: true });
 
-server.on('upgrade', (request, socket, head) => {
-    const url = new URL(request.url, `http://${request.headers.host}`);
-    if (url.pathname === '/nvr-ws') {
-        wss.handleUpgrade(request, socket, head, (clientWs) => {
-            // Proxy: client <-> streamer
-            const streamerWs = new WebSocket(NVR_STREAMER);
-            const pendingMessages = [];
+// NVR runs on its own WebSocket server to avoid conflicting with Socket.io
+const nvrPort = parseInt(process.env.PORT || '4000') + 2; // 4002
+const nvrWss = new WebSocket.Server({ port: nvrPort }, () => {
+    console.log(`[NVR] WebSocket proxy listening on port ${nvrPort}`);
+});
 
-            streamerWs.on('open', () => {
-                // Flush any buffered messages
-                while (pendingMessages.length > 0) {
-                    streamerWs.send(pendingMessages.shift());
-                }
-                // Forward messages from streamer to client
-                streamerWs.on('message', (data) => {
-                    if (clientWs.readyState === WebSocket.OPEN) {
-                        clientWs.send(typeof data === 'string' ? data : data.toString());
-                    }
-                });
-            });
+nvrWss.on('connection', (clientWs) => {
+    const streamerWs = new WebSocket(NVR_STREAMER);
+    const pendingMessages = [];
 
-            streamerWs.on('error', (err) => {
-                console.error('NVR streamer connection error:', err.message);
-                if (clientWs.readyState === WebSocket.OPEN) {
-                    clientWs.send(JSON.stringify({ type: 'error', message: 'Streamer unreachable' }));
-                    clientWs.close();
-                }
-            });
-
-            streamerWs.on('close', () => {
-                if (clientWs.readyState === WebSocket.OPEN) {
-                    clientWs.close();
-                }
-            });
-
-            // Forward messages from client to streamer
-            clientWs.on('message', (data) => {
-                if (streamerWs.readyState === WebSocket.OPEN) {
-                    streamerWs.send(data);
-                } else {
-                    pendingMessages.push(data.toString());
-                }
-            });
-
-            clientWs.on('close', () => {
-                if (streamerWs.readyState === WebSocket.OPEN) {
-                    streamerWs.close();
-                }
-            });
-
-            clientWs.on('error', () => {
-                if (streamerWs.readyState === WebSocket.OPEN) {
-                    streamerWs.close();
-                }
-            });
+    streamerWs.on('open', () => {
+        while (pendingMessages.length > 0) streamerWs.send(pendingMessages.shift());
+        streamerWs.on('message', (data) => {
+            if (clientWs.readyState === WebSocket.OPEN)
+                clientWs.send(typeof data === 'string' ? data : data.toString());
         });
-    } else {
-        socket.destroy();
-    }
+    });
+    streamerWs.on('error', (err) => {
+        console.error('NVR streamer error:', err.message);
+        if (clientWs.readyState === WebSocket.OPEN) {
+            clientWs.send(JSON.stringify({ type: 'error', message: 'Streamer unreachable' }));
+            clientWs.close();
+        }
+    });
+    streamerWs.on('close', () => { if (clientWs.readyState === WebSocket.OPEN) clientWs.close(); });
+    clientWs.on('message', (data) => {
+        if (streamerWs.readyState === WebSocket.OPEN) streamerWs.send(data);
+        else pendingMessages.push(data.toString());
+    });
+    clientWs.on('close', () => { if (streamerWs.readyState === WebSocket.OPEN) streamerWs.close(); });
+    clientWs.on('error', () => { if (streamerWs.readyState === WebSocket.OPEN) streamerWs.close(); });
 });
 // --- End NVR WebSocket Proxy ---
-
-// --- PeerChat: PeerJS Signaling Server ---
-const peerServer = ExpressPeerServer(server, {
-    path: '/peerchat',
-    allow_discovery: false,
-    generateClientId: (id) => id,
-    proxied: true,
-});
-app.use('/peerjs', peerServer);
-console.log('[PeerChat] PeerJS server mounted at /peerjs/peerchat');
 
 // --- PeerChat: Socket.io Signaling ---
 const io = new Server(server, {
     cors: { origin: '*', credentials: true },
-    transports: ['websocket', 'polling'],
+    perMessageDeflate: false,
+});
+
+// --- PeerChat: PeerJS Signaling Server ---
+// PeerJS on its own port to avoid conflicting with Socket.io upgrade handler
+const { PeerServer } = require('peer');
+const peerPort = parseInt(process.env.PORT || '4000') + 1; // 4001
+const peerServer = PeerServer({ port: peerPort, path: '/peerchat', allow_discovery: false, proxied: true }, () => {
+    console.log(`[PeerChat] PeerJS server listening on port ${peerPort}/peerchat`);
 });
 const peerchatNsp = require('./socket/peerchatSignaling')(io);
 
