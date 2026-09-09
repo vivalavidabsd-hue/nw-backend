@@ -11,9 +11,7 @@ const rooms = new Map();
 const peerRooms = new Map();
 
 module.exports = function initPeerChatSignaling(io) {
-  const peerchat = io.of('/peerchat-signal');
-
-  peerchat.on('connection', (socket) => {
+  io.on('connection', (socket) => {
     let peerId = null;
 
     socket.on('register', ({ userId, username }) => {
@@ -65,7 +63,7 @@ module.exports = function initPeerChatSignaling(io) {
       if (!peerId) return;
 
       // Find the target peer's socket and relay the signal
-      for (const [, s] of peerchat.sockets) {
+      for (const [, s] of io.sockets) {
         if (s.data.userId === to) {
           s.emit('signal', { from: peerId, signal });
           break;
@@ -119,10 +117,10 @@ module.exports = function initPeerChatSignaling(io) {
   }
 
   // Expose for REST endpoint to check online peers
-  peerchat.getOnlinePeers = (roomId) => {
+  io.getOnlinePeers = (roomId) => {
     const room = rooms.get(roomId);
     return room ? Array.from(room) : [];
   };
 
-  return peerchat;
+  return io;
 };

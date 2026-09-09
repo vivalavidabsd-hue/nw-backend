@@ -133,7 +133,6 @@ console.log('[PeerChat] PeerJS server mounted at /peerjs/peerchat');
 
 // --- PeerChat: Socket.io Signaling ---
 const io = new Server(server, {
-    path: '/peerchat-signal',
     cors: { origin: '*', credentials: true },
     transports: ['websocket', 'polling'],
 });
